@@ -35,23 +35,26 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(mcp3208_hc4067_hid mcp3208_hc4067_hid.c )
+add_executable(mcp3208_hc4067_hid mcp3208_hc4067_hid.c usb_descriptors.c)
 
 pico_set_program_name(mcp3208_hc4067_hid "mcp3208_hc4067_hid")
 pico_set_program_version(mcp3208_hc4067_hid "0.1")
 
 # Modify the below lines to enable/disable output over UART/USB
-# disable UART stdio for HID build
-pico_enable_stdio_uart(mcp3208_hc4067_hid 0)
-# Enable stdio over USB so printf() output appears on the host when using USB CDC
-# Enable stdio over USB for HID build
-pico_enable_stdio_usb(mcp3208_hc4067_hid 1)
+# Use UART stdio and disable stdio over USB to avoid CDC/HID descriptor mismatch
+# If you want both CDC (serial) and HID simultaneously, we must implement a
+# composite descriptor (CDC + HID). For now disable USB stdio so only HID
+# descriptors are presented.
+pico_enable_stdio_uart(mcp3208_hc4067_hid 1)
+pico_enable_stdio_usb(mcp3208_hc4067_hid 0)
 
 # Add the standard library to the build
 target_link_libraries(mcp3208_hc4067_hid
         pico_stdlib
     hardware_spi
-    hardware_gpio)
+    hardware_gpio
+    tinyusb_device
+    tinyusb_board)
 
 # Add the standard include files to the build
 target_include_directories(mcp3208_hc4067_hid PRIVATE
