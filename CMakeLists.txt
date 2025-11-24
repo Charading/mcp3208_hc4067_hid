@@ -35,16 +35,22 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(mcp3208_hc4067_hid mcp3208_hc4067_hid.c usb_descriptors.c)
+add_executable(mcp3208_hc4067_hid
+    main_firmware.c
+    usb_descriptors.c
+    hid_reports.c
+    lighting.c
+    )
+
+# Generate PIO headers
+pico_generate_pio_header(mcp3208_hc4067_hid ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
 pico_set_program_name(mcp3208_hc4067_hid "mcp3208_hc4067_hid")
 pico_set_program_version(mcp3208_hc4067_hid "0.1")
 
 # Modify the below lines to enable/disable output over UART/USB
-# Use UART stdio and disable stdio over USB to avoid CDC/HID descriptor mismatch
-# If you want both CDC (serial) and HID simultaneously, we must implement a
-# composite descriptor (CDC + HID). For now disable USB stdio so only HID
-# descriptors are presented.
+# User requested disabling CDC and using UART for stdio. Enable UART stdio
+# and disable USB stdio so printf() and diagnostics go to UART pins (GP0/GP1).
 pico_enable_stdio_uart(mcp3208_hc4067_hid 1)
 pico_enable_stdio_usb(mcp3208_hc4067_hid 0)
 
@@ -53,6 +59,7 @@ target_link_libraries(mcp3208_hc4067_hid
         pico_stdlib
     hardware_spi
     hardware_gpio
+        hardware_pio
     tinyusb_device
     tinyusb_board)
 

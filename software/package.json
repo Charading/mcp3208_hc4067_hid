@@ -1,0 +1,13 @@
+{
+  "name": "mcp3208-led-control",
+  "version": "0.1.0",
+  "description": "Electron app to control WS2812 on Pico via raw HID",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron": "^39.2.3",
+    "node-hid": "^2.1.1"
+  }
+}

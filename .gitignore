@@ -1,3 +1,4 @@
 build
 !.vscode/*
 
+/software/node_modules/*
