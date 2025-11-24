@@ -3,15 +3,66 @@
   <head>
     <meta charset="utf-8" />
     <title>Pico LED Control</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
-      body { font-family: sans-serif; margin: 16px }
-      .led { display:inline-block; margin:6px }
+      :root{
+        --bg:#2f3136; --panel:#36393f; --muted:#b9bbbe; --accent:#7289da; --card:#202225; --glass: rgba(255,255,255,0.04);
+      }
+      html,body{height:100%;}
+      body { font-family: Inter, Roboto, Helvetica, Arial, sans-serif; margin:0; background:var(--bg); color:var(--muted); }
+      .app { display:flex; flex-direction:column; height:100vh; }
+      header{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid rgba(0,0,0,0.2);background:linear-gradient(180deg, rgba(0,0,0,0.05), transparent);}
+      header h1{font-size:16px;margin:0;color:white;font-weight:600}
+      .tabs{display:flex;margin-left:18px}
+      .tab{padding:8px 12px;border-radius:6px;margin-right:8px;cursor:pointer;background:transparent;color:var(--muted)}
+      .tab.active{background:var(--panel);color:white;box-shadow:0 2px 0 var(--accent) inset}
+      .content{flex:1;display:flex;padding:18px;gap:18px}
+      .panel{background:var(--panel);border-radius:10px;padding:16px;box-shadow:0 6px 24px rgba(0,0,0,0.4);flex:1}
+      /* Lighting controls */
+      .leds{display:flex;flex-wrap:wrap;gap:12px}
+      .led input[type=color]{width:48px;height:48px;border-radius:8px;border:0;padding:0}
+      .send-btn{margin-top:12px;padding:10px 16px;border-radius:8px;background:var(--accent);color:white;border:0;cursor:pointer}
+
+      /* Layout view */
+      .layout-split{display:flex;gap:16px;height:100%}
+      .layout-left{flex:0 0 65%;background:var(--card);padding:12px;border-radius:8px;overflow:auto}
+      .layout-right{flex:1;background:var(--glass);padding:12px;border-radius:8px}
+      .kle-row{display:flex;gap:6px;align-items:flex-end;margin-bottom:6px}
+      .kle-key{background:#fff;border-radius:6px;padding:8px 10px;color:#111;font-weight:600;box-shadow:0 2px 0 rgba(0,0,0,0.2);display:flex;align-items:center;justify-content:center}
+      .encoder{width:44px;height:44px;border-radius:50%;background:linear-gradient(180deg,#ddd,#bbb);display:flex;align-items:center;justify-content:center;font-weight:700;color:#222}
+
+      /* small helpers */
+      .muted{color:var(--muted)}
     </style>
   </head>
   <body>
-    <h3>Pico WS2812 LED Control (VID: 0xDEAD PID: 0x4004)</h3>
-    <div id="leds"></div>
-    <div style="margin-top:12px;"><button id="send">Send Colors</button></div>
+    <div class="app">
+      <header>
+        <h1>Pico WS2812 Control</h1>
+        <div class="tabs" style="margin-left:18px;">
+          <div id="tab-lighting" class="tab active">Lighting</div>
+          <div id="tab-layout" class="tab">Layout</div>
+        </div>
+      </header>
+
+      <div class="content">
+        <div id="panel-lighting" class="panel">
+          <h3 style="margin-top:0;color:white">Lighting</h3>
+          <div class="leds" id="leds"></div>
+          <div style="margin-top:12px;"><button id="send" class="send-btn">Send Colors</button></div>
+        </div>
+
+        <div id="panel-layout" class="panel" style="display:none;">
+          <h3 style="margin-top:0;color:white">Layout</h3>
+          <div class="layout-split">
+            <div class="layout-left" id="kle-container"></div>
+            <div class="layout-right">
+              <div style="color:var(--muted)">Controls / Preview</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script src="renderer.js"></script>
   </body>
 </html>
