@@ -4,7 +4,7 @@
 #include "hardware/gpio.h"
 
 // LED configuration
-#define LED_PIN 15 // GP15
+#define LED_PIN 22 // GP22
 #define LED_COUNT 8
 
 // Enable/disable periodic ADC scan printing (1 = enabled, 0 = disabled)

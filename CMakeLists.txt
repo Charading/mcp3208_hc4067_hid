@@ -33,40 +33,70 @@ project(mcp3208_hc4067_hid C CXX ASM)
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
-# Add executable. Default name is the project name, version 0.1
-
-add_executable(mcp3208_hc4067_hid
+# ============================================================================
+# Target 1: main_firmware (Keyboard TX)
+# ============================================================================
+add_executable(main_firmware
     main_firmware.c
     usb_descriptors.c
     hid_reports.c
     lighting.c
-    )
-
-# Generate PIO headers
-pico_generate_pio_header(mcp3208_hc4067_hid ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
-
-pico_set_program_name(mcp3208_hc4067_hid "mcp3208_hc4067_hid")
-pico_set_program_version(mcp3208_hc4067_hid "0.1")
-
-# Modify the below lines to enable/disable output over UART/USB
-# User requested disabling CDC and using UART for stdio. Enable UART stdio
-# and disable USB stdio so printf() and diagnostics go to UART pins (GP0/GP1).
-pico_enable_stdio_uart(mcp3208_hc4067_hid 1)
-pico_enable_stdio_usb(mcp3208_hc4067_hid 0)
-
-# Add the standard library to the build
-target_link_libraries(mcp3208_hc4067_hid
-        pico_stdlib
-    hardware_spi
-    hardware_gpio
-        hardware_pio
-    tinyusb_device
-    tinyusb_board)
-
-# Add the standard include files to the build
-target_include_directories(mcp3208_hc4067_hid PRIVATE
-        ${CMAKE_CURRENT_LIST_DIR}
+    nrf24l01.c
 )
 
-pico_add_extra_outputs(mcp3208_hc4067_hid)
+# Generate PIO headers for WS2812 LEDs
+pico_generate_pio_header(main_firmware ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
+
+pico_set_program_name(main_firmware "main_firmware")
+pico_set_program_version(main_firmware "0.1")
+
+# UART for debug output (GP0/GP1), no USB stdio
+pico_enable_stdio_uart(main_firmware 1)
+pico_enable_stdio_usb(main_firmware 0)
+
+target_include_directories(main_firmware PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+)
+
+target_link_libraries(main_firmware
+    pico_stdlib
+    hardware_spi
+    hardware_gpio
+    hardware_pio
+    tinyusb_device
+    tinyusb_board
+)
+
+pico_add_extra_outputs(main_firmware)
+
+# ============================================================================
+# Target 2: receiver (Wireless HID Receiver RX)
+# ============================================================================
+add_executable(receiver
+    receiver/main.c
+    receiver/usb_descriptors.c
+    nrf24l01.c
+)
+
+pico_set_program_name(receiver "receiver")
+pico_set_program_version(receiver "0.1")
+
+# UART for debug output on GP0/GP1
+pico_enable_stdio_uart(receiver 1)
+pico_enable_stdio_usb(receiver 0)
+
+target_include_directories(receiver PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/receiver
+)
+
+target_link_libraries(receiver
+    pico_stdlib
+    hardware_spi
+    hardware_gpio
+    tinyusb_device
+    tinyusb_board
+)
+
+pico_add_extra_outputs(receiver)
 

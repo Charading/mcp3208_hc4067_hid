@@ -21,6 +21,18 @@
 // Project config (pins, LED count)
 #include "config.h"
 
+// NRF24L01 wireless transmitter
+#include "nrf24l01.h"
+
+// Test button and LED pins
+#define NRF_BUTTON_PIN  23   // Button to send test packet (active LOW)
+#define ONBOARD_LED     25   // Onboard LED - controlled by RX
+
+// Test packet command bytes (must match receiver)
+#define CMD_TEST_BUTTON  0xAA
+#define CMD_LED_ON       0xBB
+#define CMD_LED_OFF      0xCC
+
 // Define per-sensor baseline and threshold arrays (hallscan_config.h declares them extern)
 uint16_t sensor_baseline[SENSOR_COUNT];
 uint16_t sensor_thresholds[SENSOR_COUNT];
@@ -31,10 +43,10 @@ uint16_t sensor_thresholds[SENSOR_COUNT];
 #define PIN_MISO 16   // GP16
 #define PIN_CS   17   // GP17
 
-#define PIN_MUX_S0 10
-#define PIN_MUX_S1 11
-#define PIN_MUX_S2 12
-#define PIN_MUX_S3 13
+#define PIN_MUX_S0 2
+#define PIN_MUX_S1 3
+#define PIN_MUX_S2 4
+#define PIN_MUX_S3 5
 
 #define VREF_VOLTS 3.300f
 
@@ -146,12 +158,40 @@ void tud_hid_report_received_cb(uint8_t instance, uint8_t const* report, uint16_
 }
 
 int main() {
+    // Initialize stdio - but don't block if no USB
     stdio_init_all();
-    // Print immediate startup message so UART/CDC monitors can detect activity
-    printf("mcp3208_hc4067_hid: starting v0.1\n");
+    
+    // Print startup message (only visible if USB connected)
+    printf("main_firmware: starting v0.2 (wireless TX)\n");
 
-    // Initialize USB first - critical for enumeration
+    // Initialize USB
     tusb_init();
+
+    // Initialize test button (GP23) with pull-up
+    gpio_init(NRF_BUTTON_PIN);
+    gpio_set_dir(NRF_BUTTON_PIN, GPIO_IN);
+    gpio_pull_up(NRF_BUTTON_PIN);
+    
+    // Initialize onboard LED (GP25) - for status indication
+    gpio_init(ONBOARD_LED);
+    gpio_set_dir(ONBOARD_LED, GPIO_OUT);
+    gpio_put(ONBOARD_LED, 0);
+
+    // Initialize NRF24L01 as transmitter FIRST (before waiting for USB)
+    printf("Initializing NRF24L01 TX...\n");
+    nrf24_init();
+    nrf24_init_tx();
+    uint8_t status = nrf24_get_status();
+    printf("NRF24 STATUS: 0x%02X\n", status);
+    printf("NRF24L01 TX ready\n");
+    
+    // Blink LED to show NRF24 initialized (works even without USB)
+    for (int i = 0; i < 3; i++) {
+        gpio_put(ONBOARD_LED, 1);
+        sleep_ms(100);
+        gpio_put(ONBOARD_LED, 0);
+        sleep_ms(100);
+    }
 
     spi_init(SPI_PORT, 1000 * 1000); // 1 MHz
     spi_set_format(SPI_PORT, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
@@ -180,29 +220,62 @@ int main() {
     gpio_set_dir(PIN_MUX_S3, GPIO_OUT);
     gpio_put(PIN_MUX_S3, 0);
 
-    // Wait for USB to enumerate before doing heavy initialization
-    // This prevents USB descriptor requests from timing out
-    while (!tud_mounted()) {
+    // Wait for USB with timeout (don't block forever if no USB data connection)
+    uint32_t usb_wait_start = to_ms_since_boot(get_absolute_time());
+    while (!tud_mounted() && (to_ms_since_boot(get_absolute_time()) - usb_wait_start) < 2000) {
         tud_task();
         sleep_ms(1);
     }
     
-    // Now initialize LEDs and run calibration after USB is ready
+    if (tud_mounted()) {
+        printf("USB mounted\n");
+    } else {
+        printf("USB not connected - running in wireless-only mode\n");
+    }
+    
+    // Initialize LEDs and run calibration
     lighting_init();
     
-    // Blink red 3 times on startup to test LEDs
-    for (int blink = 0; blink < 3; blink++) {
-        lighting_set_all_rgb(255, 0, 0);  // Red
-        sleep_ms(200);
+    // Blink green to show ready (different from NRF init blink)
+    for (int blink = 0; blink < 2; blink++) {
+        lighting_set_all_rgb(0, 255, 0);  // Green
+        sleep_ms(150);
         lighting_set_all_rgb(0, 0, 0);    // Off
-        sleep_ms(200);
+        sleep_ms(150);
     }
-    printf("LED startup blink done\n");
+    printf("Ready\n");
     
     mcp3208_hallscan_calibrate();
 
     while (true) {
         tud_task();
+
+        // ========== TEST BUTTON HANDLING (GP23) ==========
+        static bool last_button_state = true;  // pull-up, so idle = HIGH
+        static uint32_t last_button_time = 0;
+        bool button_pressed = !gpio_get(NRF_BUTTON_PIN);  // LOW = pressed
+        
+        if (button_pressed && !last_button_state) {
+            // Button just pressed - debounce
+            uint32_t now = to_ms_since_boot(get_absolute_time());
+            if (now - last_button_time > 200) {  // 200ms debounce
+                last_button_time = now;
+                printf("GP23 button pressed - sending test packet\n");
+                
+                // Send test command to RX
+                uint8_t test_payload[NRF_PAYLOAD_SIZE] = {0};
+                test_payload[0] = CMD_TEST_BUTTON;
+                if (nrf24_send(test_payload, NRF_PAYLOAD_SIZE)) {
+                    printf("Test packet sent!\n");
+                } else {
+                    printf("Test packet FAILED to send\n");
+                }
+            }
+        }
+        last_button_state = button_pressed;
+        
+        // NOTE: For now, TX stays in TX mode only
+        // RX->TX communication would require switching modes, but let's test TX->RX first
 
         // Check for LED updates queued by HID handler and apply from
         // main loop context (safe to call PIO functions here).
@@ -254,7 +327,8 @@ int main() {
             if (cur_pressed[i] != prev_pressed[i]) { changed = true; break; }
         }
 
-        if (changed && tud_hid_ready()) {
+        if (changed) {
+            // Build the key report
             uint8_t keys[6] = {0};
             int ki = 0;
             for (int i = 1; i <= SENSOR_COUNT && ki < 6; i++) {
@@ -304,7 +378,21 @@ int main() {
                     }
                 }
             }
-            tud_hid_keyboard_report(0, 0, keys);
+            
+            // Send via USB HID if connected
+            if (tud_hid_ready()) {
+                tud_hid_keyboard_report(0, 0, keys);
+            }
+            
+            // ALWAYS send wirelessly via NRF24L01 (works even without USB)
+            // Payload format: [modifier][reserved][key0][key1][key2][key3][key4][key5]
+            uint8_t nrf_payload[NRF_PAYLOAD_SIZE];
+            nrf_payload[0] = 0;  // modifier (none for now)
+            nrf_payload[1] = 0;  // reserved
+            memcpy(&nrf_payload[2], keys, 6);
+            
+            nrf24_send(nrf_payload, NRF_PAYLOAD_SIZE);
+            // Don't print on every send - too noisy
         }
 
         for (int i = 1; i <= SENSOR_COUNT; i++) prev_pressed[i] = cur_pressed[i];

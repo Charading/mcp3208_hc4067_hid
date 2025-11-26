@@ -1,0 +1,6 @@
+[submodule "external/pico-nrf24"]
+	path = external/pico-nrf24
+	url = https://github.com/andyrids/pico-nrf24.git
+[submodule "nrf_driver"]
+	path = nrf_driver
+	url = https://github.com/Roasted715Jr/nrf_driver
